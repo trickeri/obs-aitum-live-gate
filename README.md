@@ -82,6 +82,23 @@ scripts/linux/install-live-gate.sh
 See `docs/LINUX_ARCH_KDE.md` for Arch packages, Flatpak/native OBS paths,
 Aitum `.deb` extraction, and the runtime verification checklist.
 
+## Reconnect flap guard
+
+libobs reconnects a dropped output on its own, but it resets its retry counter
+every time a connection *succeeds*. An ingest that accepts the RTMP handshake
+and closes the socket a second later (X did this on 2026-09-05) therefore loops
+forever, and every cycle tears down and rebuilds the output's NVENC encoder.
+On the NulStream build each rebuild leaks its CUDA surfaces: 82 cycles in six
+minutes cost ~8 GB of VRAM.
+
+`src/flap-guard.cpp` installs libobs' reconnect callback on every
+`aitum_multi_output_*` output and refuses the reconnect once an output has
+dropped 5 times inside 60 s. libobs then stops the output with
+`OBS_OUTPUT_DISCONNECTED`, Aitum's own stop handler unchecks its button, and the
+log carries a `Live Gate flap guard: '<output>' dropped 5 times` warning. A
+single mid-stream drop still reconnects as before. Start the output again from
+the Aitum dock once the platform side is fixed.
+
 ## Installed Aitum companion plugin
 
 For this workstation, Aitum Multistream 1.0.8 was installed from the official

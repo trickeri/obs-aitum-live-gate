@@ -10,6 +10,8 @@ license text.
 #include <obs-frontend-api.h>
 #include <plugin-support.h>
 
+#include "flap-guard.h"
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -1022,11 +1024,13 @@ public:
 			qApp->installEventFilter(this);
 		obs_frontend_add_event_callback(&LiveGateController::frontendEvent, this);
 		obs_frontend_add_tools_menu_item("Preview Go Live Gate", &LiveGateController::previewMenuClicked, this);
+		flapGuard_.start();
 		obs_log(LOG_INFO, "OBS Aitum Live Gate loaded");
 	}
 
 	void uninstall()
 	{
+		flapGuard_.stop();
 		obs_frontend_remove_event_callback(&LiveGateController::frontendEvent, this);
 		if (qApp)
 			qApp->removeEventFilter(this);
@@ -1624,6 +1628,9 @@ private:
 
 	bool showingDialog_ = false;
 	bool programmaticStart_ = false;
+	// Stops an Aitum output that keeps accept-then-dropping instead of letting
+	// libobs rebuild its encoder forever (see flap-guard.h).
+	AitumFlapGuard flapGuard_;
 	// Which Stream Target this go-live pass belongs to; pinned when the dialog
 	// opens and used for every title lookup and save afterwards.
 	StreamTarget activeTarget_;
