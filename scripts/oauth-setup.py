@@ -10,6 +10,10 @@ Usage:
   scripts/oauth-setup.py youtube --client-id ID --client-secret SECRET
   scripts/oauth-setup.py kick    --client-id ID --client-secret SECRET
 
+To re-authorize a platform whose refresh token died (invalid_grant), omit the
+client flags; the ones already saved in settings.json are reused:
+  scripts/oauth-setup.py kick
+
 The OAuth app's redirect URL must be exactly http://localhost:3000
 (for Google, add it under the OAuth client's "Authorized redirect URIs").
 """
@@ -151,8 +155,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("platform", choices=PLATFORMS.keys())
-    parser.add_argument("--client-id", required=True)
-    parser.add_argument("--client-secret", required=True)
+    parser.add_argument("--client-id")
+    parser.add_argument("--client-secret")
     parser.add_argument("--settings", default=default_settings_path(),
                         help="path to settings.json (default: %(default)s)")
     parser.add_argument("--target", default=None, metavar="KEY",
@@ -160,6 +164,19 @@ def main():
                              "credentials under as a per-target override, instead of "
                              "overwriting the shared adapter block")
     args = parser.parse_args()
+
+    if not (args.client_id and args.client_secret):
+        if args.client_id or args.client_secret:
+            parser.error("pass both --client-id and --client-secret, or neither")
+        saved = {}
+        if os.path.exists(args.settings):
+            with open(args.settings) as handle:
+                saved = json.load(handle).get("titleAdapters", {}).get(args.platform, {})
+        args.client_id = saved.get("clientId")
+        args.client_secret = saved.get("clientSecret")
+        if not (args.client_id and args.client_secret):
+            parser.error(f"no saved {args.platform} app credentials; "
+                         "pass --client-id and --client-secret")
 
     cfg = PLATFORMS[args.platform]
     state = secrets.token_urlsafe(16)
@@ -227,7 +244,7 @@ def main():
     write_settings(args.settings, args.platform, entry, args.target)
     where = f"{args.platform}.targets[{args.target}]" if args.target else args.platform
     print(f"\nDone. Wrote {where} credentials to:\n  {args.settings}")
-    print("Restart OBS for the plugin to pick them up.")
+    print("The plugin reads them at the next Go Live; no OBS restart needed.")
 
 
 if __name__ == "__main__":
